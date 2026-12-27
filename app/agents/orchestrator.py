@@ -1,5 +1,5 @@
 ﻿from smolagents import CodeAgent, Tool, OpenAIModel
-from app.scrapers.serpapi import SerpApiSync
+from app.services.flight_service import FlightService
 from app.analyzers.anomaly import detect_anomalies
 from app.alerts.telegram import send_telegram_alert
 from app.config import settings
@@ -16,7 +16,7 @@ class SearchFlightsTool(Tool):
 
     def forward(self, origin, destination, date):
         try:
-            results = SerpApiSync().search_flights(origin, destination, date)
+            results = FlightService.search_sync(origin, destination, date)
         except Exception as e:
             return f"Error consultando API: {e}"
         if not results:

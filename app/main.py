@@ -1,9 +1,8 @@
-﻿from fastapi import FastAPI, BackgroundTasks, HTTPException
+﻿from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 from contextlib import asynccontextmanager
 from app.database.init_db import init_database
-from app.agents.orchestrator import create_orchestrator
-from app.scrapers.serpapi import SerpApiAsync
+from app.services.flight_service import FlightService
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -19,23 +18,17 @@ class SearchRequest(BaseModel):
     use_agent: bool = False
 
 @app.post("/search")
-async def search_flights(req: SearchRequest, bg: BackgroundTasks):
+async def search_flights(req: SearchRequest):
     if req.use_agent:
-        bg.add_task(run_agent_search, req)
-        return {"status": "agent_dispatched", "message": "El agente esta trabajando"}
+        from app.tasks import agent_analyze_task
+        task = agent_analyze_task.delay(req.origin, req.destination, req.date)
+        return {"status": "agent_dispatched", "task_id": task.id}
     try:
-        flights = await SerpApiAsync().search_flights(req.origin, req.destination, req.date)
+        flights = await FlightService.search_async(req.origin, req.destination, req.date)
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Error consultando API: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
     return {"count": len(flights), "flights": flights[:10]}
-
-async def run_agent_search(req: SearchRequest):
-    agent = create_orchestrator()
-    agent.run(
-        f"Busca vuelos de {req.origin} a {req.destination} para el {req.date}. "
-        f"Si detectas tarifas anomalas (muy por debajo del promedio), avisa por Telegram."
-    )
 
 @app.get("/health")
 async def health():
-    return {"status": "ok", "service": "flight-hunter", "demo": False}
+    return {"status": "ok", "service": "flight-hunter"}

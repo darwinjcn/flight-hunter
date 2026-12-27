@@ -1,7 +1,9 @@
 ﻿import requests
 from app.config import settings
+from app.scrapers.cache import cache
 
 class SkyScrapperSync:
+    # Version sincrona para el agente (con cache Redis)
     BASE_URL = "https://sky-scrapper.p.rapidapi.com"
     HOST = "sky-scrapper.p.rapidapi.com"
 
@@ -12,6 +14,10 @@ class SkyScrapperSync:
         }
 
     def _resolve(self, query: str) -> dict:
+        cached = cache.get("airport", q=query)
+        if cached:
+            return cached
+
         r = requests.get(
             f"{self.BASE_URL}/api/v1/flights/searchAirport",
             headers=self.headers,
@@ -20,18 +26,27 @@ class SkyScrapperSync:
         )
         r.raise_for_status()
         data = r.json()
+
         if not data.get("data"):
             raise ValueError(f"No se encontro: {query}")
-        nav = data["data"][0].get("navigation", {})
-        fp = nav.get("relevantFlightParams")
+
+        fp = data["data"][0].get("navigation", {}).get("relevantFlightParams")
         if not fp:
-            raise ValueError(f"Estructura inesperada para: {query}")
-        return {"skyId": fp["skyId"], "entityId": fp["entityId"]}
+            raise ValueError(f"Estructura inesperada: {query}")
+
+        result = {"skyId": fp["skyId"], "entityId": fp["entityId"]}
+        cache.set_airport(result, q=query)
+        return result
 
     def search_flights(self, origin: str, destination: str,
                        date: str, adults: int = 1) -> list:
+        cached = cache.get("flights", o=origin, d=destination, dt=date)
+        if cached is not None:
+            return cached
+
         o = self._resolve(origin)
         d = self._resolve(destination)
+
         params = {
             "originSkyId": o["skyId"],
             "destinationSkyId": d["skyId"],
@@ -43,6 +58,7 @@ class SkyScrapperSync:
             "countryCode": "US",
             "market": "en-US"
         }
+
         r = requests.get(
             f"{self.BASE_URL}/api/v1/flights/searchFlights",
             headers=self.headers,
@@ -67,4 +83,6 @@ class SkyScrapperSync:
                 "origin_airport": leg.get("origin", {}).get("name", ""),
                 "destination_airport": leg.get("destination", {}).get("name", ""),
             })
+
+        cache.set_flights(flights, o=origin, d=destination, dt=date)
         return flights

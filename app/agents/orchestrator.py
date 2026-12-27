@@ -1,33 +1,30 @@
 ﻿from smolagents import CodeAgent, Tool, OpenAIModel
-from app.scrapers.sky_scrapper_sync import SkyScrapperSync
+from app.scrapers.serpapi import SerpApiSync
 from app.analyzers.anomaly import detect_anomalies
 from app.alerts.telegram import send_telegram_alert
 from app.config import settings
 
 class SearchFlightsTool(Tool):
     name = "search_flights"
-    description = "Busca vuelos entre dos ciudades (nombre o IATA) en una fecha."
+    description = "Busca vuelos entre dos ciudades (codigo IATA o nombre) en una fecha."
     inputs = {
-        "origin": {"type": "string", "description": "Origen (ej: Caracas o CCS)"},
-        "destination": {"type": "string", "description": "Destino (ej: Madrid o MAD)"},
+        "origin": {"type": "string", "description": "Origen IATA (ej: CCS)"},
+        "destination": {"type": "string", "description": "Destino IATA (ej: MAD)"},
         "date": {"type": "string", "description": "Fecha YYYY-MM-DD"},
     }
     output_type = "string"
 
-    def forward(self, origin: str, destination: str, date: str) -> str:
+    def forward(self, origin, destination, date):
         try:
-            scraper = SkyScrapperSync()
-            results = scraper.search_flights(origin, destination, date)
+            results = SerpApiSync().search_flights(origin, destination, date)
         except Exception as e:
             return f"Error consultando API: {e}"
         if not results:
-            return "No se encontraron vuelos para esa ruta/fecha."
+            return "No se encontraron vuelos."
         prices = [r["price_usd"] for r in results]
         return (f"Encontrados {len(results)} vuelos. "
-                f"Mas barato: USD {min(prices)}. "
-                f"Precios: {prices}. "
-                f"Primera ruta: {results[0]['airline']} "
-                f"{results[0]['stops']} paradas.")
+                f"Mas barato: USD {min(prices)}. Precios: {prices}. "
+                f"Primera ruta: {results[0]['airline']} {results[0]['stops']} paradas.")
 
 class AnalyzePricesTool(Tool):
     name = "analyze_prices"
@@ -35,7 +32,7 @@ class AnalyzePricesTool(Tool):
     inputs = {"route_id": {"type": "integer", "description": "ID de la ruta en la DB"}}
     output_type = "string"
 
-    def forward(self, route_id: int) -> str:
+    def forward(self, route_id):
         anomalies = detect_anomalies(route_id)
         if anomalies:
             return f"ALERTA: {len(anomalies)} tarifas anomalias: {anomalies}"
@@ -47,7 +44,7 @@ class SendAlertTool(Tool):
     inputs = {"message": {"type": "string", "description": "Mensaje a enviar"}}
     output_type = "string"
 
-    def forward(self, message: str) -> str:
+    def forward(self, message):
         send_telegram_alert(message)
         return "Alerta enviada correctamente"
 

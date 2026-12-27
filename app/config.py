@@ -3,7 +3,9 @@
 class Settings(BaseSettings):
     DATABASE_URL: str = "postgresql+asyncpg://flight:hunter2026@localhost:5432/flighthunter"
     REDIS_URL: str = "redis://localhost:6379/0"
-    RAPIDAPI_KEY: str
+    RAPIDAPI_KEY: str = ""
+    SERPAPI_KEY: str = ""
+    DEMO_MODE: bool = False
     TELEGRAM_BOT_TOKEN: str = ""
     TELEGRAM_CHAT_ID: str = ""
     OLLAMA_MODEL: str = "qwen2.5:7b-instruct-q4_K_M"

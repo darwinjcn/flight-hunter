@@ -3,9 +3,11 @@ from datetime import datetime
 from app.config import settings
 from app.database.session import async_session
 from app.database.models import Price, Route
+from app.scrapers.cache import cache
 from sqlalchemy import select
 
 class SkyScrapperScraper:
+    # Version async para FastAPI (con cache Redis)
     BASE_URL = "https://sky-scrapper.p.rapidapi.com"
     HOST = "sky-scrapper.p.rapidapi.com"
 
@@ -16,10 +18,10 @@ class SkyScrapperScraper:
         }
 
     async def _resolve_airport(self, query: str) -> dict:
-        """
-        Resuelve ciudad o código IATA a skyId + entityId.
-        Busca dentro de navigation.relevantFlightParams.
-        """
+        cached = cache.get("airport", q=query)
+        if cached:
+            return cached
+
         async with httpx.AsyncClient(timeout=15.0) as client:
             response = await client.get(
                 f"{self.BASE_URL}/api/v1/flights/searchAirport",
@@ -30,33 +32,30 @@ class SkyScrapperScraper:
             data = response.json()
 
             if not data.get("data"):
-                raise ValueError(f"No se encontró aeropuerto/ciudad para: {query}")
+                raise ValueError(f"No se encontro aeropuerto/ciudad para: {query}")
 
             item = data["data"][0]
             nav = item.get("navigation", {})
-
-            # Ruta correcta según diagnóstico
             flight_params = nav.get("relevantFlightParams")
+
             if flight_params:
-                return {
+                result = {
                     "skyId": flight_params["skyId"],
                     "entityId": flight_params["entityId"],
                     "name": flight_params.get("localizedName", item.get("presentation", {}).get("title", query))
                 }
+            else:
+                raise ValueError(f"Estructura inesperada para: {query}")
 
-            # Fallback: usar entityId de navigation directamente
-            if nav.get("entityId"):
-                return {
-                    "skyId": nav.get("entityId"),  # Usamos entityId como skyId
-                    "entityId": nav["entityId"],
-                    "name": nav.get("localizedName", query)
-                }
-
-            raise ValueError(f"Estructura de respuesta inesperada para: {query}")
+        cache.set_airport(result, q=query)
+        return result
 
     async def search_flights(self, origin: str, destination: str,
                              date: str, adults: int = 1) -> list[dict]:
-        """Busca vuelos entre dos ciudades/códigos IATA."""
+        cached = cache.get("flights", o=origin, d=destination, dt=date)
+        if cached is not None:
+            return cached
+
         origin_data = await self._resolve_airport(origin)
         destination_data = await self._resolve_airport(destination)
 
@@ -108,6 +107,7 @@ class SkyScrapperScraper:
                 "raw_data": itinerary
             })
 
+        cache.set_flights(flights, o=origin, d=destination, dt=date)
         await self._save_prices(origin_data["skyId"], destination_data["skyId"], flights)
         return flights
 

@@ -54,3 +54,6 @@ htmlcov/
 # Docker volumes (no subir datos de contenedores)
 pgdata/
 ollama_data/
+
+# Temp tests
+test_*.py

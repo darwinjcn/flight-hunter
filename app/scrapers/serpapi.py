@@ -30,6 +30,7 @@ class SerpApiBase:
             "departure_id": origin,
             "arrival_id": destination,
             "outbound_date": date,
+            "type": "2",
             "currency": "USD",
             "hl": "en",
             "api_key": settings.SERPAPI_KEY,
@@ -56,7 +57,8 @@ class SerpApiSync(SerpApiBase):
             flights = self._demo_data()
         else:
             r = requests.get(self.URL, params=self._params(origin, destination, date), timeout=30)
-            r.raise_for_status()
+            if r.status_code != 200:
+                raise RuntimeError(f"SerpApi {r.status_code}: {r.text[:300]}")
             flights = self.parse(r.json())
         cache.set_flights(flights, **key)
         return flights
@@ -73,7 +75,8 @@ class SerpApiAsync(SerpApiBase):
         else:
             async with httpx.AsyncClient(timeout=30.0) as client:
                 resp = await client.get(self.URL, params=self._params(origin, destination, date))
-                resp.raise_for_status()
+                if resp.status_code != 200:
+                    raise RuntimeError(f"SerpApi {resp.status_code}: {resp.text[:300]}")
                 flights = self.parse(resp.json())
         cache.set_flights(flights, **key)
         return flights

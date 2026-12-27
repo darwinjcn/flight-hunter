@@ -5,7 +5,7 @@
 [![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)](https://www.docker.com/)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-336791?logo=postgresql&logoColor=white)](https://www.postgresql.org/)
 [![Redis](https://img.shields.io/badge/Redis-7-DC382D?logo=redis&logoColor=white)](https://redis.io/)
-[![Ollama](https://img.shields.io/badge/Ollama-Qwen2.5-000000?logo=ollama&logoColor=white)](https://ollama.com/)
+[![Ollama](https://img.shields.io/badge/Ollama-Qwen2.5-000000)](https://ollama.com/)
 ![Status](https://img.shields.io/badge/status-in%20development-yellow)
 
 AI agent that searches real flight prices using a **local open-source LLM**. The goal: detect abnormally cheap fares and send alerts.
@@ -15,7 +15,7 @@ AI agent that searches real flight prices using a **local open-source LLM**. The
 ## 🏗️ Architecture
 
 ```mermaid
-flowchart LR
+flowchart TD
     Client --> API[FastAPI]
     API -->|use_agent: false| Search[Flight search]
     API -->|use_agent: true| Agent[smolagents CodeAgent]

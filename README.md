@@ -1,226 +1,172 @@
 ﻿# ✈️ Flight Price Hunter
 
-[![Python 3.13](https://img.shields.io/badge/Python-3.13-blue?logo=python)](https://www.python.org/)
-[![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688?logo=fastapi)](https://fastapi.tiangolo.com/)
-[![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker)](https://www.docker.com/)
-[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-336791?logo=postgresql)](https://www.postgresql.org/)
-[![Redis](https://img.shields.io/badge/Redis-7-DC382D?logo=redis)](https://redis.io/)
-[![Ollama](https://img.shields.io/badge/Ollama-Qwen2.5-FF7000?logo=ollama)](https://ollama.com/)
-[![License](https://img.shields.io/badge/License-MIT-green)](LICENSE)
-[![GitHub Stars](https://img.shields.io/github/stars/darwinjcn/flight-hunter?style=social)](https://github.com/darwinjcn/flight-hunter)
+[![Python 3.13](https://img.shields.io/badge/Python-3.13-blue?logo=python&logoColor=white)](https://www.python.org/)
+[![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
+[![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)](https://www.docker.com/)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-336791?logo=postgresql&logoColor=white)](https://www.postgresql.org/)
+[![Redis](https://img.shields.io/badge/Redis-7-DC382D?logo=redis&logoColor=white)](https://redis.io/)
+[![Ollama](https://img.shields.io/badge/Ollama-Qwen2.5-000000?logo=ollama&logoColor=white)](https://ollama.com/)
+![Status](https://img.shields.io/badge/status-in%20development-yellow)
 
-AI-powered flight price tracker that autonomously searches flights, detects price anomalies, and sends alerts. Runs 100% locally with open-source LLM.
+AI agent that searches real flight prices using a **local open-source LLM**. The goal: detect abnormally cheap fares and send alerts.
+
+> **Status:** Week 1 of 4. Flight search, the agent and Redis caching are in place. Anomaly detection and Telegram alerts are currently placeholders.
 
 ## 🏗️ Architecture
 
-\\\
-┌─────────────────┐     ┌──────────────────┐
-│  FastAPI        │────▶│  smolagents      │
-│  (REST API)     │     │  CodeAgent       │
-└─────────────────┘     └────────┬─────────┘
-                                 │
-                                 ▼
-┌─────────────────┐     ┌──────────────────┐
-│  SerpApi        │◀────│  Ollama Local    │
-│  (Google Flights)│    │  (Qwen2.5 7B)    │
-└─────────────────┘     └──────────────────┘
-         │
-         ▼
-┌─────────────────┐     ┌──────────────────┐
-│  PostgreSQL     │◀────│  Redis Cache     │
-│  (Persistence)  │     │  (Quota saving)  │
-└─────────────────┘     └──────────────────┘
-\\\
+```mermaid
+flowchart LR
+    Client --> API[FastAPI]
+    API -->|use_agent: false| Search[Flight search]
+    API -->|use_agent: true| Agent[smolagents CodeAgent]
+    Agent <--> LLM[Ollama · Qwen2.5 7B]
+    Agent --> Search
+    Search <--> Cache[(Redis)]
+    Search --> SerpApi[SerpApi · Google Flights]
+    API -->|startup| DB[(PostgreSQL)]
+```
 
 ## 🚀 Features
 
-- **Autonomous AI Agent**: Uses smolagents + Ollama to reason about flight prices
-- **Local LLM**: Qwen2.5 7B runs on CPU (no GPU required)
-- **Real Flight Data**: SerpApi Google Flights with live prices (250 requests/month)
-- **Smart Caching**: Redis reduces API quota consumption by 3-4x
-- **Price Anomaly Detection**: Statistical analysis to find error fares
-- **DEMO_MODE**: Develop without API quota using mock data
-- **Distributed Ready**: Celery + Redis for parallel workers (Week 2)
+- **AI agent:** smolagents `CodeAgent` that writes Python to call its tools
+- **Local LLM:** Qwen2.5 7B on CPU, no GPU required
+- **Real flight data:** Google Flights results via SerpApi
+- **Caching:** identical searches are cached in Redis for 15 minutes to save API quota
+- **Demo mode:** mock flight data, no API quota needed
 
 ## 🛠️ Tech Stack
 
 | Layer | Technology |
-|-------|-----------|
-| Backend | FastAPI 0.115 (Python 3.13) |
-| AI Agent | smolagents 1.26 + OpenAIModel |
-| Local LLM | Ollama (Qwen2.5 7B Q4_K_M) |
-| Flight Data | SerpApi Google Flights |
-| Database | PostgreSQL 16 + SQLAlchemy 2.0 |
+|-------|------------|
+| Backend | Python 3.13, FastAPI 0.115 |
+| AI agent | smolagents 1.26 (`OpenAIModel`) |
+| LLM | Ollama, Qwen2.5 7B Instruct Q4_K_M |
+| Flight data | SerpApi (Google Flights) |
+| Database | PostgreSQL 16 (TimescaleDB image), SQLAlchemy 2.0 |
 | Cache | Redis 7 |
-| Containerization | Docker Compose |
-| Task Queue | Celery 5.4 (Week 2) |
+| Infrastructure | Docker Compose |
 
 ## 📦 Installation
 
-\\\ash
-# 1. Clone the repo
+Requirements: Python 3.13, Docker and a [SerpApi](https://serpapi.com) key.
+
+```bash
+# 1. Clone the repository
 git clone https://github.com/darwinjcn/flight-hunter.git
 cd flight-hunter
 
-# 2. Install Python dependencies
+# 2. Create a virtual environment and install dependencies
+python -m venv .venv
+source .venv/bin/activate      # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 
-# 3. Start infrastructure (Postgres + Redis + Ollama)
+# 3. Configure environment variables
+cp .env.example .env           # then set SERPAPI_KEY
+
+# 4. Start PostgreSQL, Redis and Ollama
 docker compose up -d
 
-# 4. Download the LLM model (~4.7GB)
+# 5. Download the model (~4.7 GB)
 docker exec fh-ollama ollama pull qwen2.5:7b-instruct-q4_K_M
 
-# 5. Configure environment variables
-cp .env.example .env
-# Edit .env with your SERPAPI_KEY (get it at https://serpapi.com)
+# 6. Start the API
+uvicorn app.main:app --reload
+```
 
-# 6. Start the server
-uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
-\\\
+Interactive API docs: http://localhost:8000/docs
 
-## 🔑 API Endpoints
+## 🔑 API
 
-### GET /health
-Health check endpoint.
+### `GET /health`
 
-### POST /search
-Search flights with optional AI agent analysis.
+Service health check.
 
-**Request:**
-\\\json
-{
-  "origin": "CCS",
-  "destination": "MAD",
-  "date": "2027-01-15",
-  "use_agent": false
-}
-\\\
+### `POST /search`
 
-**Response (200 OK):**
-\\\json
+```bash
+curl -X POST http://localhost:8000/search \
+  -H "Content-Type: application/json" \
+  -d '{"origin":"CCS","destination":"MAD","date":"2027-01-15","use_agent":false}'
+```
+
+Returns the number of flights found and up to 10 results:
+
+```json
 {
   "count": 7,
   "flights": [
     {
       "price_usd": 1219,
       "airline": "COPA",
-      "departure_date": "2027-01-15T13:37",
-      "stops": 0,
-      "origin_airport": "Simón Bolívar International Airport",
-      "destination_airport": "Tocumen International Airport Panama"
+      "departure_date": "2027-01-15T13:37"
     }
   ]
 }
-\\\
+```
 
-### POST /search (with AI Agent)
-\\\json
-{
-  "origin": "CCS",
-  "destination": "MAD",
-  "date": "2027-01-15",
-  "use_agent": true
-}
-\\\
+*Response abridged.*
 
-**Response:**
-\\\json
+With `"use_agent": true`, the agent runs as a background task and the API responds immediately. Its output appears in the server console.
+
+```json
 {
   "status": "agent_dispatched",
-  "message": "El agente está trabajando"
+  "message": "El agente esta trabajando"
 }
-\\\
+```
 
-## 🧠 How the AI Agent Works
+## 🧠 How the Agent Works
 
-1. **Receives task**: "Search flights from Caracas to Madrid on 2027-01-15"
-2. **Writes code**: Generates Python code to call \search_flights()\ tool
-3. **Executes**: Runs the code in a sandbox, gets real flight data from SerpApi
-4. **Analyzes**: Calls \nalyze_prices()\ to detect anomalies
-5. **Decides**: If price is abnormally low, calls \send_alert()\
-6. **Responds**: Returns final answer with findings
+1. Receives the search request as a natural-language task
+2. Writes and runs Python code that calls `search_flights()`
+3. Can call `analyze_prices()` to check for anomalies (placeholder)
+4. Can call `send_alert()` to notify (currently prints to the console)
+5. Returns a final answer, within a maximum of 5 steps
 
-**Example agent run:**
-\\\
-Step 1 (207s)  →  search_flights()  →  8 flights found
-                  "COPA, USD 1219, 0 stops"
-Step 2 (27s)   →  analyze_prices(route_id=1)  →  "No anomalies"
-Step 3 (29s)   →  final_answer("Cheapest: COPA at USD 1219")
-\\\
+Example run on CPU:
+
+```text
+Step 1 (207s)  →  search_flights()          →  8 flights found
+Step 2 (27s)   →  analyze_prices(route_id=1) →  no anomalies
+Step 3 (29s)   →  final_answer()             →  cheapest: COPA, USD 1219
+```
 
 ## 📊 Project Structure
 
-\\\
+```text
 flight-hunter/
 ├── app/
-│   ├── agents/
-│   │   └── orchestrator.py      # smolagents CodeAgent
-│   ├── alerts/
-│   │   └── telegram.py          # Telegram notifications
-│   ├── analyzers/
-│   │   └── anomaly.py           # Price anomaly detection
-│   ├── database/
-│   │   ├── models.py            # SQLAlchemy models
-│   │   ├── session.py           # DB connection
-│   │   └── init_db.py           # Table creation
+│   ├── agents/orchestrator.py   # Agent and tools
+│   ├── alerts/telegram.py       # Alerts (placeholder)
+│   ├── analyzers/anomaly.py     # Anomaly detection (placeholder)
+│   ├── database/                # Models, session, table creation
 │   ├── scrapers/
-│   │   ├── serpapi.py           # SerpApi scraper (sync+async)
-│   │   └── cache.py             # Redis cache layer
-│   ├── config.py                # Pydantic settings
-│   └── main.py                  # FastAPI entrypoint
-├── docker-compose.yml           # Infrastructure
-├── requirements.txt             # Python dependencies
-└── .env.example                 # Environment template
-\\\
-
-## 🎯 Use Cases
-
-- **Price Drop Tracker**: Monitor routes and get alerts when prices drop
-- **Error Fare Hunter**: Detect abnormally cheap flights before they disappear
-- **Cheap Date Finder**: Use price calendar to find cheapest travel dates
-- **Travel Comparison**: Compare prices across multiple routes
+│   │   ├── serpapi.py           # SerpApi client (sync and async)
+│   │   └── cache.py             # Redis cache
+│   ├── config.py                # Settings
+│   └── main.py                  # FastAPI entry point
+├── docker-compose.yml
+├── requirements.txt
+└── .env.example
+```
 
 ## 📈 Roadmap
 
-- [x] **Week 1**: FastAPI + Ollama agent + SerpApi + PostgreSQL + Redis cache
-- [ ] **Week 2**: Celery workers + Redis cache + scheduled searches
-- [ ] **Week 3**: Telegram alerts + price calendar + anomaly detection (ML)
-- [ ] **Week 4**: Web dashboard + multi-user support + deployment
+- [x] **Week 1:** FastAPI, Ollama agent, SerpApi, PostgreSQL setup, Redis cache
+- [ ] **Week 2:** Celery workers, scheduled searches, price history
+- [ ] **Week 3:** Telegram alerts, anomaly detection, price calendar
+- [ ] **Week 4:** Web dashboard, multi-user support, deployment
 
-## 🧪 Testing
+## ⚠️ Notes
 
-\\\ash
-# Test the API
-curl http://localhost:8000/health
-
-# Search flights without agent
-curl -X POST http://localhost:8000/search \\
-  -H "Content-Type: application/json" \\
-  -d '{"origin":"CCS","destination":"MAD","date":"2027-01-15","use_agent":false}'
-
-# Search with AI agent
-curl -X POST http://localhost:8000/search \\
-  -H "Content-Type: application/json" \\
-  -d '{"origin":"CCS","destination":"MAD","date":"2027-01-15","use_agent":true}'
-\\\
-
-## ⚠️ Important Notes
-
-- **SerpApi Quota**: Free tier gives 250 requests/month. Redis cache reduces consumption by 3-4x.
-- **DEMO_MODE**: Set \DEMO_MODE=true\ in \.env\ to develop without API quota (uses mock data).
-- **Hardware**: Tested on i7 8700 + 16GB RAM (no GPU). First agent run takes ~3 min (model loading).
-- **Model**: Qwen2.5 7B Q4_K_M (~4.7GB) runs on CPU at ~5-10 tokens/sec.
-- **Windows**: Celery requires \-P solo\ flag for worker pool.
-
-## 📄 License
-
-MIT
+- **API quota:** SerpApi's free tier allows 250 searches per month.
+- **Demo mode:** set `DEMO_MODE=true` in `.env`. Redis must still be running.
+- **Hardware:** tested on an i7-8700 with 16 GB RAM. The first agent run takes a few minutes.
 
 ## 👤 Author
 
 **Darwin Colmenares**
 
 - GitHub: [@darwinjcn](https://github.com/darwinjcn)
-- Portfolio: [darwin-colmenares.netlify.app](https://darwin-colmenares.netlify.app)
+- Portfolio: [darwinjcn.github.io](https://darwinjcn.github.io)
 - LinkedIn: [linkedin.com/in/darwin-colmenares](https://linkedin.com/in/darwin-colmenares)

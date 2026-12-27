@@ -1,0 +1,37 @@
+version: '3.9'
+
+services:
+  postgres:
+    image: timescale/timescaledb:latest-pg16
+    container_name: fh-postgres
+    environment:
+      POSTGRES_USER: flight
+      POSTGRES_PASSWORD: hunter2026
+      POSTGRES_DB: flighthunter
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+  redis:
+    image: redis:7-alpine
+    container_name: fh-redis
+    ports:
+      - "6379:6379"
+
+  ollama:
+    image: ollama/ollama:latest
+    container_name: fh-ollama
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+    # Importante: Ollama en CPU usa toda la RAM disponible
+    deploy:
+      resources:
+        limits:
+          memory: 8G  # Reservamos 8GB para el modelo, 8GB para el resto
+
+volumes:
+  pgdata:
+  ollama_data:

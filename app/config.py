@@ -1,0 +1,15 @@
+﻿from pydantic_settings import BaseSettings
+
+class Settings(BaseSettings):
+    DATABASE_URL: str = "postgresql+asyncpg://flight:hunter2026@localhost:5432/flighthunter"
+    REDIS_URL: str = "redis://localhost:6379/0"
+    RAPIDAPI_KEY: str
+    TELEGRAM_BOT_TOKEN: str = ""
+    TELEGRAM_CHAT_ID: str = ""
+    OLLAMA_MODEL: str = "qwen2.5:7b-instruct-q4_K_M"
+
+    class Config:
+        env_file = ".env"
+        env_file_encoding = "utf-8"
+
+settings = Settings()

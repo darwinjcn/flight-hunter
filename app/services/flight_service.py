@@ -2,17 +2,10 @@
 
 class FlightService:
     @staticmethod
-    def search_sync(origin, destination, date):
-        try:
-            return SerpApiSync().search_flights(origin, destination, date)
-        except Exception as e:
-            print(f"SerpApi sync failed: {e}")
-            return []
+    def search_sync(origin, destination, date, adults=1):
+        # Fix #3: propagar excepción en vez de tragar
+        return SerpApiSync().search_flights(origin, destination, date, adults)
 
     @staticmethod
-    async def search_async(origin, destination, date):
-        try:
-            return await SerpApiAsync().search_flights(origin, destination, date)
-        except Exception as e:
-            print(f"SerpApi async failed: {e}")
-            return []
+    async def search_async(origin, destination, date, adults=1):
+        return await SerpApiAsync().search_flights(origin, destination, date, adults)

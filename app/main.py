@@ -16,35 +16,31 @@ class SearchRequest(BaseModel):
     destination: str
     date: str
     use_agent: bool = False
+    adults: int = 1
 
 @app.post("/search")
 async def search_flights(req: SearchRequest):
     if req.use_agent:
         from app.tasks import agent_analyze_task
-        task = agent_analyze_task.delay(req.origin, req.destination, req.date)
+        task = agent_analyze_task.delay(req.origin, req.destination, req.date, req.adults)
         return {"status": "agent_dispatched", "task_id": task.id}
     try:
-        flights = await FlightService.search_async(req.origin, req.destination, req.date)
+        flights = await FlightService.search_async(req.origin, req.destination, req.date, req.adults)
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
     return {"count": len(flights), "flights": flights[:10]}
 
 @app.post("/search/async")
 async def search_flights_async(req: SearchRequest):
-    # Encola la tarea de scrape (no bloquea, usa Celery)
     from app.tasks import scrape_route_task
-    task = scrape_route_task.delay(req.origin, req.destination, req.date)
+    task = scrape_route_task.delay(req.origin, req.destination, req.date, req.adults)
     return {"status": "queued", "task_id": task.id}
 
 @app.get("/result/{task_id}")
 async def get_result(task_id: str):
     from app.tasks import celery_app
     res = celery_app.AsyncResult(task_id)
-    return {
-        "task_id": task_id,
-        "state": res.state,
-        "result": res.result,
-    }
+    return {"task_id": task_id, "state": res.state, "result": res.result}
 
 @app.get("/health")
 async def health():

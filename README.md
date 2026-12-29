@@ -18,7 +18,9 @@ AI agent that searches real flight prices using a **local open-source LLM**. The
 flowchart TD
     Client --> API[FastAPI]
     API -->|use_agent: false| Search[Flight search]
-    API -->|use_agent: true| Agent[smolagents CodeAgent]
+    API -->|use_agent: true| Queue[(Redis queue)]
+    Queue --> Worker[Celery worker]
+    Worker --> Agent[smolagents CodeAgent]
     Agent <--> LLM[Ollama · Qwen2.5 7B]
     Agent --> Search
     Search <--> Cache[(Redis)]
@@ -63,7 +65,7 @@ pip install -r requirements.txt
 # 3. Configure environment variables
 cp .env.example .env           # then set SERPAPI_KEY
 
-# 4. Start PostgreSQL, Redis and Ollama
+# 4. Start PostgreSQL, Redis, Ollama and the Celery worker
 docker compose up -d
 
 # 5. Download the model (~4.7 GB)
@@ -71,6 +73,28 @@ docker exec fh-ollama ollama pull qwen2.5:7b-instruct-q4_K_M
 
 # 6. Start the API
 uvicorn app.main:app --reload
+```
+
+### ⚙️ Celery worker
+
+The worker processes tasks from the Redis queue. Without it, `/search/async` and `use_agent: true` queue tasks that never run.
+
+`docker compose up -d` already starts it. Check its output with:
+
+```bash
+docker compose logs -f celery-worker
+```
+
+To run it locally instead, stop the container and use a separate terminal:
+
+```bash
+docker compose stop celery-worker
+
+# Windows (-P solo is required)
+celery -A app.tasks worker -P solo -l info
+
+# Linux / macOS
+celery -A app.tasks worker -P prefork -l info
 ```
 
 Interactive API docs: http://localhost:8000/docs
@@ -106,14 +130,22 @@ Returns the number of flights found and up to 10 results:
 
 *Response abridged.*
 
-With `"use_agent": true`, the agent runs as a background task and the API responds immediately. Its output appears in the server console.
+With `"use_agent": true`, the request is queued for the Celery worker, and the agent's output appears in the worker logs.
 
 ```json
 {
   "status": "agent_dispatched",
-  "message": "El agente esta trabajando"
+  "task_id": "<task_id>"
 }
 ```
+
+### `POST /search/async`
+
+Queues a flight search (same body as `/search`) and returns a `task_id`.
+
+### `GET /result/{task_id}`
+
+Returns the state and result of a queued task.
 
 ## 🧠 How the Agent Works
 
@@ -143,6 +175,8 @@ flight-hunter/
 │   ├── scrapers/
 │   │   ├── serpapi.py           # SerpApi client (sync and async)
 │   │   └── cache.py             # Redis cache
+│   ├── services/                # Flight search service
+│   ├── tasks.py                 # Celery tasks
 │   ├── config.py                # Settings
 │   └── main.py                  # FastAPI entry point
 ├── docker-compose.yml

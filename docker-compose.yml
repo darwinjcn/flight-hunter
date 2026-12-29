@@ -44,15 +44,12 @@ services:
       - redis
       - postgres
       - ollama
+    env_file:
+      - .env
     environment:
       - DATABASE_URL=postgresql+asyncpg://flight:hunter2026@postgres:5432/flighthunter
       - REDIS_URL=redis://redis:6379/0
-      - SERPAPI_KEY=
-      - DEMO_MODE=
-      - OLLAMA_MODEL=
       - OLLAMA_BASE_URL=http://ollama:11434/v1
-      - TELEGRAM_BOT_TOKEN=
-      - TELEGRAM_CHAT_ID=
 
 volumes:
   pgdata:

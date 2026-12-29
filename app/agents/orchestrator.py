@@ -6,10 +6,10 @@ from app.config import settings
 
 class SearchFlightsTool(Tool):
     name = "search_flights"
-    description = "Busca vuelos entre dos ciudades (codigo IATA o nombre) en una fecha."
+    description = "Busca vuelos entre dos aeropuertos por codigo IATA de 3 letras (ej: CCS, MAD, BOG, MIA)."
     inputs = {
-        "origin": {"type": "string", "description": "Origen IATA (ej: CCS)"},
-        "destination": {"type": "string", "description": "Destino IATA (ej: MAD)"},
+        "origin": {"type": "string", "description": "Codigo IATA de 3 letras del origen (ej: CCS)"},
+        "destination": {"type": "string", "description": "Codigo IATA de 3 letras del destino (ej: MAD)"},
         "date": {"type": "string", "description": "Fecha YYYY-MM-DD"},
         "adults": {"type": "integer", "description": "Numero de pasajeros (default 1)"},
     }

@@ -5,16 +5,21 @@ import redis
 import json
 from app.config import settings
 
+MOCK_FLIGHTS = [
+    {"price_usd": 460, "airline": "LASER Airlines", "departure_date": "2027-02-10T06:00", "stops": 0, "origin_airport": "Simon Bolivar (CCS)", "destination_airport": "Adolfo Suarez (MAD)"},
+    {"price_usd": 676.4, "airline": "Iberia", "departure_date": "2027-02-10T10:30", "stops": 1, "origin_airport": "Simon Bolivar (CCS)", "destination_airport": "Adolfo Suarez (MAD)"},
+    {"price_usd": 1153.82, "airline": "Air Europa", "departure_date": "2027-02-10T14:00", "stops": 0, "origin_airport": "Simon Bolivar (CCS)", "destination_airport": "Adolfo Suarez (MAD)"},
+    {"price_usd": 1219, "airline": "COPA", "departure_date": "2027-02-10T13:37", "stops": 1, "origin_airport": "Simon Bolivar (CCS)", "destination_airport": "Tocumen (PTY)"},
+]
+
 class SerpApiParser:
     @staticmethod
     def parse(raw):
         flights = []
-        # Fix #4: other_flights (no other_results)
         for f in raw.get("best_flights", []) + raw.get("other_flights", []):
             legs = f.get("flights", [])
             if not legs:
                 continue
-            # Fix #5: stops = len(legs) - 1 (no f.get("stops"))
             stops = len(legs) - 1
             leg = legs[0]
             flights.append({
@@ -28,7 +33,6 @@ class SerpApiParser:
         return flights
 
 class FlightCache:
-    # Fix #7: renombrado de RapidCache a FlightCache
     def __init__(self):
         self.sync_client = redis.from_url(settings.REDIS_URL, decode_responses=True)
         self.async_client = None
@@ -70,6 +74,8 @@ cache = FlightCache()
 
 class SerpApiSync:
     def search_flights(self, origin, destination, date, adults=1):
+        if settings.DEMO_MODE:
+            return MOCK_FLIGHTS
         cached = cache.get_sync(origin, destination, date, adults)
         if cached is not None:
             return cached
@@ -83,7 +89,6 @@ class SerpApiSync:
             "hl": "en",
             "api_key": settings.SERPAPI_KEY,
         }
-        # Fix #8: adults se pasa a SerpApi
         if adults > 1:
             params["adults"] = adults
         r = requests.get("https://serpapi.com/search", params=params, timeout=30)
@@ -94,8 +99,9 @@ class SerpApiSync:
         return flights
 
 class SerpApiAsync:
-    # Fix #6: usa redis.asyncio en path async
     async def search_flights(self, origin, destination, date, adults=1):
+        if settings.DEMO_MODE:
+            return MOCK_FLIGHTS
         cached = await cache.get_async(origin, destination, date, adults)
         if cached is not None:
             return cached

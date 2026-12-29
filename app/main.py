@@ -1,4 +1,5 @@
-﻿from fastapi import FastAPI, HTTPException
+﻿import asyncio
+from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 from contextlib import asynccontextmanager
 from app.database.init_db import init_database
@@ -40,7 +41,10 @@ async def search_flights_async(req: SearchRequest):
 async def get_result(task_id: str):
     from app.tasks import celery_app
     res = celery_app.AsyncResult(task_id)
-    return {"task_id": task_id, "state": res.state, "result": res.result}
+    # Fix: no bloquear el event loop
+    state = await asyncio.to_thread(lambda: res.state)
+    result = await asyncio.to_thread(lambda: res.result)
+    return {"task_id": task_id, "state": state, "result": result}
 
 @app.get("/health")
 async def health():

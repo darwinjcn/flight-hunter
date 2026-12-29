@@ -173,8 +173,7 @@ flight-hunter/
 │   ├── analyzers/anomaly.py     # Anomaly detection (placeholder)
 │   ├── database/                # Models, session, table creation
 │   ├── scrapers/
-│   │   ├── serpapi.py           # SerpApi client (sync and async)
-│   │   └── cache.py             # Redis cache
+│   │   └── serpapi.py           # SerpApi client + FlightCache (sync and async)
 │   ├── services/                # Flight search service
 │   ├── tasks.py                 # Celery tasks
 │   ├── config.py                # Settings

@@ -1,4 +1,4 @@
-version: '3.9'
+﻿version: '3.9'
 
 services:
   postgres:
@@ -26,11 +26,33 @@ services:
       - "11434:11434"
     volumes:
       - ollama_data:/root/.ollama
-    # Importante: Ollama en CPU usa toda la RAM disponible
     deploy:
       resources:
         limits:
-          memory: 8G  # Reservamos 8GB para el modelo, 8GB para el resto
+          memory: 8G
+
+  celery-worker:
+    image: python:3.13-slim
+    container_name: fh-celery-worker
+    command: >
+      bash -c "pip install -r /app/requirements.txt &&
+               celery -A app.tasks worker -P solo -l info"
+    volumes:
+      - .:/app
+    working_dir: /app
+    depends_on:
+      - redis
+      - postgres
+      - ollama
+    environment:
+      - DATABASE_URL=postgresql+asyncpg://flight:hunter2026@postgres:5432/flighthunter
+      - REDIS_URL=redis://redis:6379/0
+      - SERPAPI_KEY=
+      - DEMO_MODE=
+      - OLLAMA_MODEL=
+      - OLLAMA_BASE_URL=http://ollama:11434/v1
+      - TELEGRAM_BOT_TOKEN=
+      - TELEGRAM_CHAT_ID=
 
 volumes:
   pgdata:

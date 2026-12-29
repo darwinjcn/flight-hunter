@@ -11,19 +11,21 @@ class SearchFlightsTool(Tool):
         "origin": {"type": "string", "description": "Origen IATA (ej: CCS)"},
         "destination": {"type": "string", "description": "Destino IATA (ej: MAD)"},
         "date": {"type": "string", "description": "Fecha YYYY-MM-DD"},
+        "adults": {"type": "integer", "description": "Numero de pasajeros (default 1)"},
     }
     output_type = "string"
 
-    def forward(self, origin, destination, date):
+    def forward(self, origin, destination, date, adults=1):
         try:
-            results = FlightService.search_sync(origin, destination, date)
+            results = FlightService.search_sync(origin, destination, date, int(adults))
         except Exception as e:
             return f"Error consultando API: {e}"
         if not results:
             return "No se encontraron vuelos."
-        prices = [r["price_usd"] for r in results]
+        prices = [r["price_usd"] for r in results if r["price_usd"] > 0]
         return (f"Encontrados {len(results)} vuelos. "
-                f"Mas barato: USD {min(prices)}. Precios: {prices}. "
+                f"Mas barato: USD {min(prices) if prices else 'N/A'}. "
+                f"Precios: {prices}. "
                 f"Primera ruta: {results[0]['airline']} {results[0]['stops']} paradas.")
 
 class AnalyzePricesTool(Tool):
@@ -51,7 +53,7 @@ class SendAlertTool(Tool):
 def create_orchestrator():
     model = OpenAIModel(
         model_id=settings.OLLAMA_MODEL,
-        api_base="http://localhost:11434/v1",
+        api_base=settings.OLLAMA_BASE_URL,
         api_key="ollama",
         flatten_messages_as_text=True,
         temperature=0.2,

@@ -9,6 +9,7 @@ class Settings(BaseSettings):
     TELEGRAM_BOT_TOKEN: str = ""
     TELEGRAM_CHAT_ID: str = ""
     OLLAMA_MODEL: str = "qwen2.5:7b-instruct-q4_K_M"
+    OLLAMA_BASE_URL: str = "http://localhost:11434/v1"
 
     class Config:
         env_file = ".env"

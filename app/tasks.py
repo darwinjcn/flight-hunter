@@ -13,6 +13,13 @@ celery_app.conf.update(
     timezone="America/Caracas",
     task_track_started=True,
     broker_connection_retry_on_startup=True,
+    beat_schedule={
+        "search-ccs-mad-every-15min": {
+            "task": "scheduled_search",
+            "schedule": 900.0,
+            "args": ("CCS", "MAD", 1),
+        },
+    },
 )
 
 @celery_app.task(bind=True, max_retries=2, name="scrape_route")
@@ -29,6 +36,14 @@ def scrape_route_task(self, origin, destination, date, adults=1):
         }
     except Exception as exc:
         raise self.retry(exc=exc, countdown=10)
+
+@celery_app.task(name="scheduled_search")
+def scheduled_search_task(origin, destination, adults=1):
+    from datetime import datetime, timedelta
+    target_date = (datetime.now() + timedelta(days=7)).strftime("%Y-%m-%d")
+    # Fix: solo encolar, NO usar .get()
+    task = scrape_route_task.delay(origin, destination, target_date, adults)
+    return {"status": "scheduled", "scrape_task_id": task.id, "target_date": target_date}
 
 @celery_app.task(name="agent_analyze")
 def agent_analyze_task(origin, destination, date, adults=1):

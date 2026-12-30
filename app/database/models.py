@@ -23,7 +23,7 @@ class Price(Base):
     
     id = Column(Integer, primary_key=True)
     route_id = Column(Integer, ForeignKey("routes.id"), nullable=False)
-    source = Column(String(50), nullable=False)    # kiwi, skyscanner, amadeus
+    source = Column(String(50), nullable=False)    # serpapi (google flights)
     price_usd = Column(Float, nullable=False)
     currency = Column(String(3), default="USD")
     departure_date = Column(DateTime, nullable=False)

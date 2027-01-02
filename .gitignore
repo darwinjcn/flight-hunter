@@ -57,3 +57,6 @@ ollama_data/
 
 # Temp tests
 test_*.py
+
+celerybeat-schedule
+celerybeat-schedule.db

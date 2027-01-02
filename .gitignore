@@ -1,4 +1,4 @@
-﻿# Environment variables (API keys, passwords)
+# Environment variables (API keys, passwords)
 .env
 
 # Python
@@ -59,4 +59,4 @@ ollama_data/
 test_*.py
 
 celerybeat-schedule
-celerybeat-schedule.db
+celerybeat-schedule*

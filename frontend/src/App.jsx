@@ -1,165 +1,198 @@
-import { useState, useEffect } from 'react'
-import axios from 'axios'
-import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceLine } from 'recharts'
-import './App.css'
+import { useEffect, useState } from "react";
 
-// Datos demo para cuando la API no esté disponible
-const DEMO_DATA = {
-  route: "CCS->MAD",
-  period_days: 30,
-  status: "ok",
-  count: 9,
-  stats: { min: 460, max: 2487.55, avg: 1020.32, stddev: 464.02 },
-  prices: [
-    { departure_date: "2027-01-09", price_usd: 460, airline: "LASER", is_anomaly: false, anomaly_score: null, captured_at: "2027-01-02T16:55:46" },
-    { departure_date: "2027-01-09", price_usd: 676.4, airline: "Iberia", is_anomaly: false, anomaly_score: null, captured_at: "2027-01-02T16:55:46" },
-    { departure_date: "2027-01-09", price_usd: 1153.82, airline: "Air Europa", is_anomaly: false, anomaly_score: null, captured_at: "2027-01-02T16:55:46" },
-    { departure_date: "2027-01-09", price_usd: 1219, airline: "COPA", is_anomaly: false, anomaly_score: null, captured_at: "2027-01-02T16:55:46" },
-    { departure_date: "2027-01-15", price_usd: 1326.08, airline: "Copa", is_anomaly: false, anomaly_score: null, captured_at: "2026-12-27T15:40:58" },
-    { departure_date: "2027-01-15", price_usd: 1640.78, airline: "Avianca", is_anomaly: false, anomaly_score: null, captured_at: "2026-12-27T15:40:58" },
-    { departure_date: "2027-01-15", price_usd: 1854.57, airline: "Avianca", is_anomaly: false, anomaly_score: null, captured_at: "2026-12-27T15:40:58" },
-    { departure_date: "2027-01-15", price_usd: 1929.75, airline: "Avianca", is_anomaly: false, anomaly_score: null, captured_at: "2026-12-27T15:40:58" },
-    { departure_date: "2027-01-15", price_usd: 2487.55, airline: "Iberia", is_anomaly: false, anomaly_score: null, captured_at: "2026-12-27T15:40:58" },
-  ]
+const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
+
+function formatDate(d) {
+  return d.toISOString().split("T")[0];
 }
 
-function App() {
-  const [origin, setOrigin] = useState('CCS')
-  const [destination, setDestination] = useState('MAD')
-  const [days, setDays] = useState(30)
-  const [data, setData] = useState(null)
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState(null)
-  const [useDemo, setUseDemo] = useState(false)
+export default function App() {
+  const [origin, setOrigin] = useState("CCS");
+  const [destination, setDestination] = useState("MAD");
+  const [date, setDate] = useState(() => {
+    const d = new Date();
+    d.setDate(d.getDate() + 7);
+    return formatDate(d);
+  });
 
-  const fetchData = async () => {
-    setLoading(true)
-    setError(null)
+  const [data, setData] = useState({ prices: [], flights: [], anomalies: [] });
+  const [flights, setFlights] = useState([]);
+  const [agentResult, setAgentResult] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  // Normalización defensiva: SIEMPRE arrays, nunca undefined
+  const prices = Array.isArray(data?.prices) ? data.prices : [];
+  const anomalies = Array.isArray(data?.anomalies) ? data.anomalies : [];
+
+  async function loadHistory() {
+    setError("");
     try {
-      const res = await axios.get(`/history/${origin}/${destination}?days=${days}`, {
-        timeout: 3000,
-      })
-      // Fix: si Netlify devolvió HTML en vez de JSON, caer a demo
-      if (!res.data || !Array.isArray(res.data.prices)) {
-        throw new Error('API no disponible')
-      }
-      setData(res.data)
-      setUseDemo(false)
+      const res = await fetch(
+        `${API_URL}/history/${encodeURIComponent(origin)}/${encodeURIComponent(destination)}`
+      );
+      if (!res.ok) throw new Error(`Error historial: ${res.status}`);
+      const json = await res.json();
+
+      setData({
+        prices: Array.isArray(json?.prices) ? json.prices : [],
+        flights: Array.isArray(json?.flights) ? json.flights : [],
+        anomalies: Array.isArray(json?.anomalies) ? json.anomalies : [],
+      });
     } catch (err) {
-      setData(DEMO_DATA)
-      setUseDemo(true)
-      setError('API no disponible — mostrando datos demo')
+      setError(err.message || "No se pudo cargar el historial");
+      setData({ prices: [], flights: [], anomalies: [] });
+    }
+  }
+
+  async function searchFlights(useAgent = false) {
+    setLoading(true);
+    setError("");
+    try {
+      const params = new URLSearchParams({
+        origin,
+        destination,
+        date,
+        adults: "1",
+        use_agent: String(useAgent),
+      });
+
+      const res = await fetch(`${API_URL}/search?${params.toString()}`);
+      if (!res.ok) throw new Error(`Error búsqueda: ${res.status}`);
+
+      const json = await res.json();
+
+      // Puede venir como array directo, { flights: [] } o { results: [] }
+      const list = Array.isArray(json)
+        ? json
+        : Array.isArray(json?.flights)
+        ? json.flights
+        : Array.isArray(json?.results)
+        ? json.results
+        : [];
+
+      setFlights(list);
+
+      if (useAgent && json && typeof json === "object" && !Array.isArray(json)) {
+        setAgentResult(json.agent_result ?? json.analysis ?? json);
+      }
+    } catch (err) {
+      setError(err.message || "No se pudo buscar vuelos");
+      setFlights([]);
     } finally {
-      setLoading(false)
+      setLoading(false);
     }
   }
 
   useEffect(() => {
-    fetchData()
-  }, [])
-
-  const chartData = data?.prices
-    ? data.prices
-        .map(p => ({
-          date: new Date(p.captured_at).toLocaleDateString(),
-          price: p.price_usd,
-          anomaly: p.is_anomaly,
-        }))
-        .reverse()
-    : []
+    loadHistory();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   return (
-    <div className="dashboard">
-      <header>
-        <h1>✈️ Flight Price Hunter</h1>
-        <p>Dashboard de precios históricos</p>
-        {useDemo && <span className="demo-badge">🔧 Modo Demo</span>}
-      </header>
+    <div
+      style={{
+        maxWidth: 1000,
+        margin: "2rem auto",
+        fontFamily: "sans-serif",
+        padding: "0 1rem",
+      }}
+    >
+      <h1>Flight Hunter</h1>
 
-      <div className="controls">
-        <div className="control-group">
-          <label>Origen</label>
-          <input value={origin} onChange={e => setOrigin(e.target.value)} />
-        </div>
-        <div className="control-group">
-          <label>Destino</label>
-          <input value={destination} onChange={e => setDestination(e.target.value)} />
-        </div>
-        <div className="control-group">
-          <label>Días</label>
-          <input type="number" value={days} onChange={e => setDays(e.target.value)} />
-        </div>
-        <button onClick={fetchData} disabled={loading}>
-          {loading ? 'Cargando...' : 'Buscar'}
+      <div
+        style={{
+          display: "flex",
+          gap: "0.5rem",
+          flexWrap: "wrap",
+          marginBottom: "1rem",
+        }}
+      >
+        <input
+          value={origin}
+          onChange={(e) => setOrigin(e.target.value.toUpperCase())}
+          placeholder="Origen (IATA)"
+        />
+        <input
+          value={destination}
+          onChange={(e) => setDestination(e.target.value.toUpperCase())}
+          placeholder="Destino (IATA)"
+        />
+        <input
+          type="date"
+          value={date}
+          onChange={(e) => setDate(e.target.value)}
+        />
+        <button onClick={() => searchFlights(false)} disabled={loading}>
+          Buscar vuelos
+        </button>
+        <button onClick={() => searchFlights(true)} disabled={loading}>
+          Buscar con agente
+        </button>
+        <button onClick={loadHistory} disabled={loading}>
+          Ver historial
         </button>
       </div>
 
-      {error && <div className="error">{error}</div>}
+      {error && <p style={{ color: "crimson" }}>{error}</p>}
+      {loading && <p>Cargando...</p>}
 
-      {data && (
-        <>
-          <div className="stats">
-            <div className="stat-card">
-              <h3>Mínimo</h3>
-              <p className="stat-value">${data.stats.min}</p>
-            </div>
-            <div className="stat-card">
-              <h3>Máximo</h3>
-              <p className="stat-value">${data.stats.max}</p>
-            </div>
-            <div className="stat-card">
-              <h3>Promedio</h3>
-              <p className="stat-value">${data.stats.avg}</p>
-            </div>
-            <div className="stat-card">
-              <h3>Desv. Est.</h3>
-              <p className="stat-value">${data.stats.stddev}</p>
-            </div>
-          </div>
+      <section>
+        <h2>Historial de precios ({prices.length})</h2>
+        {prices.length === 0 ? (
+          <p>Sin precios registrados todavía.</p>
+        ) : (
+          <ul>
+            {prices.slice(0, 20).map((p, i) => (
+              <li key={p.id ?? `${p.departure_date ?? "x"}-${i}`}>
+                {p.departure_date ?? "sin fecha"} — {p.airline ?? "N/A"} —{" "}
+                <strong>${p.price_usd ?? p.price ?? "?"}</strong>{" "}
+                {p.source ? `(${p.source})` : ""}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
 
-          <div className="chart-container">
-            <h2>Evolución de precios</h2>
-            <ResponsiveContainer width="100%" height={400}>
-              <LineChart data={chartData}>
-                <CartesianGrid strokeDasharray="3 3" />
-                <XAxis dataKey="date" />
-                <YAxis />
-                <Tooltip />
-                <ReferenceLine y={data.stats.avg} stroke="red" strokeDasharray="3 3" label="Promedio" />
-                <Line type="monotone" dataKey="price" stroke="#8884d8" strokeWidth={2} dot={{ r: 4 }} />
-              </LineChart>
-            </ResponsiveContainer>
-          </div>
+      <section>
+        <h2>Vuelos encontrados ({flights.length})</h2>
+        {flights.length === 0 ? (
+          <p>Sin vuelos para mostrar.</p>
+        ) : (
+          <ul>
+            {flights.map((f, i) => (
+              <li key={`${f.departure_date ?? "f"}-${f.airline ?? "a"}-${i}`}>
+                {f.airline ?? "Unknown"} — ${f.price_usd ?? "?"} —{" "}
+                {f.stops ?? 0} escala(s) — {f.departure_date ?? ""}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
 
-          <div className="table-container">
-            <h2>Últimos precios capturados</h2>
-            <table>
-              <thead>
-                <tr>
-                  <th>Fecha vuelo</th>
-                  <th>Aerolínea</th>
-                  <th>Precio</th>
-                  <th>Anomalía</th>
-                  <th>Capturado</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data?.prices?.slice(0, 20).map((p, i) => (
-                  <tr key={i} className={p.is_anomaly ? 'anomaly' : ''}>
-                    <td>{new Date(p.departure_date).toLocaleDateString()}</td>
-                    <td>{p.airline}</td>
-                    <td>${p.price_usd}</td>
-                    <td>{p.is_anomaly ? `⚠️ ${p.anomaly_score}` : '—'}</td>
-                    <td>{new Date(p.captured_at).toLocaleString()}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </>
+      {anomalies.length > 0 && (
+        <section>
+          <h2>Anomalías ({anomalies.length})</h2>
+          <ul>
+            {anomalies.map((a, i) => (
+              <li key={i}>
+                {typeof a === "string" ? a : JSON.stringify(a)}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {agentResult && (
+        <section>
+          <h2>Resultado del agente</h2>
+          <pre style={{ whiteSpace: "pre-wrap" }}>
+            {typeof agentResult === "string"
+              ? agentResult
+              : JSON.stringify(agentResult, null, 2)}
+          </pre>
+        </section>
       )}
     </div>
-  )
+  );
 }
-
-export default App

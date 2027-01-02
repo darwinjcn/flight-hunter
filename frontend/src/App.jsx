@@ -8,7 +8,7 @@ const DEMO_DATA = {
   route: "CCS->MAD",
   period_days: 30,
   status: "ok",
-  count: 39,
+  count: 9,
   stats: { min: 460, max: 2487.55, avg: 1020.32, stddev: 464.02 },
   prices: [
     { departure_date: "2027-01-09", price_usd: 460, airline: "LASER", is_anomaly: false, anomaly_score: null, captured_at: "2027-01-02T16:55:46" },
@@ -39,10 +39,13 @@ function App() {
       const res = await axios.get(`/history/${origin}/${destination}?days=${days}`, {
         timeout: 3000,
       })
+      // Fix: si Netlify devolvió HTML en vez de JSON, caer a demo
+      if (!res.data || !Array.isArray(res.data.prices)) {
+        throw new Error('API no disponible')
+      }
       setData(res.data)
       setUseDemo(false)
     } catch (err) {
-      // Fallback a datos demo si la API no está disponible
       setData(DEMO_DATA)
       setUseDemo(true)
       setError('API no disponible — mostrando datos demo')
@@ -56,12 +59,14 @@ function App() {
   }, [])
 
   const chartData = data?.prices
-    .map(p => ({
-      date: new Date(p.captured_at).toLocaleDateString(),
-      price: p.price_usd,
-      anomaly: p.is_anomaly,
-    }))
-    .reverse()
+    ? data.prices
+        .map(p => ({
+          date: new Date(p.captured_at).toLocaleDateString(),
+          price: p.price_usd,
+          anomaly: p.is_anomaly,
+        }))
+        .reverse()
+    : []
 
   return (
     <div className="dashboard">
@@ -139,7 +144,7 @@ function App() {
                 </tr>
               </thead>
               <tbody>
-                {data.prices.slice(0, 20).map((p, i) => (
+                {data?.prices?.slice(0, 20).map((p, i) => (
                   <tr key={i} className={p.is_anomaly ? 'anomaly' : ''}>
                     <td>{new Date(p.departure_date).toLocaleDateString()}</td>
                     <td>{p.airline}</td>

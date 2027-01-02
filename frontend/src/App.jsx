@@ -1,6 +1,19 @@
 import { useEffect, useState } from "react";
 
-const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
+const API_URL = import.meta.env.VITE_API_URL || "";
+
+// Datos demo para producción (cuando no hay backend accesible)
+const DEMO_PRICES = [
+  { id: 1, departure_date: "2027-01-09", airline: "LASER", price_usd: 460, source: "demo" },
+  { id: 2, departure_date: "2027-01-09", airline: "Iberia", price_usd: 676.4, source: "demo" },
+  { id: 3, departure_date: "2027-01-09", airline: "Air Europa", price_usd: 1153.82, source: "demo" },
+  { id: 4, departure_date: "2027-01-09", airline: "COPA", price_usd: 1219, source: "demo" },
+  { id: 5, departure_date: "2027-01-15", airline: "Copa", price_usd: 1326.08, source: "demo" },
+  { id: 6, departure_date: "2027-01-15", airline: "Avianca", price_usd: 1640.78, source: "demo" },
+  { id: 7, departure_date: "2027-01-15", airline: "Avianca", price_usd: 1854.57, source: "demo" },
+  { id: 8, departure_date: "2027-01-15", airline: "Avianca", price_usd: 1929.75, source: "demo" },
+  { id: 9, departure_date: "2027-01-15", airline: "Iberia", price_usd: 2487.55, source: "demo" },
+];
 
 function formatDate(d) {
   return d.toISOString().split("T")[0];
@@ -20,32 +33,51 @@ export default function App() {
   const [agentResult, setAgentResult] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [useDemo, setUseDemo] = useState(false);
 
-  // Normalización defensiva: SIEMPRE arrays, nunca undefined
   const prices = Array.isArray(data?.prices) ? data.prices : [];
   const anomalies = Array.isArray(data?.anomalies) ? data.anomalies : [];
 
   async function loadHistory() {
     setError("");
+    // Si no hay API_URL configurada (producción sin backend), usar demo
+    if (!API_URL) {
+      setData({ prices: DEMO_PRICES, flights: [], anomalies: [] });
+      setUseDemo(true);
+      return;
+    }
     try {
       const res = await fetch(
-        `${API_URL}/history/${encodeURIComponent(origin)}/${encodeURIComponent(destination)}`
+        `${API_URL}/history/${encodeURIComponent(origin)}/${encodeURIComponent(destination)}`,
+        { signal: AbortSignal.timeout(3000) }
       );
       if (!res.ok) throw new Error(`Error historial: ${res.status}`);
       const json = await res.json();
 
+      // Validar que sea JSON con prices array (no HTML del SPA redirect)
+      if (!json || !Array.isArray(json.prices)) {
+        throw new Error("Respuesta inválida");
+      }
+
       setData({
-        prices: Array.isArray(json?.prices) ? json.prices : [],
-        flights: Array.isArray(json?.flights) ? json.flights : [],
-        anomalies: Array.isArray(json?.anomalies) ? json.anomalies : [],
+        prices: json.prices,
+        flights: Array.isArray(json.flights) ? json.flights : [],
+        anomalies: Array.isArray(json.anomalies) ? json.anomalies : [],
       });
+      setUseDemo(false);
     } catch (err) {
-      setError(err.message || "No se pudo cargar el historial");
-      setData({ prices: [], flights: [], anomalies: [] });
+      // Fallback a demo si la API no responde
+      setData({ prices: DEMO_PRICES, flights: [], anomalies: [] });
+      setUseDemo(true);
+      setError("API no disponible — mostrando datos demo");
     }
   }
 
   async function searchFlights(useAgent = false) {
+    if (!API_URL) {
+      setError("API no configurada. Busca vuelos en local.");
+      return;
+    }
     setLoading(true);
     setError("");
     try {
@@ -62,7 +94,6 @@ export default function App() {
 
       const json = await res.json();
 
-      // Puede venir como array directo, { flights: [] } o { results: [] }
       const list = Array.isArray(json)
         ? json
         : Array.isArray(json?.flights)
@@ -86,7 +117,6 @@ export default function App() {
 
   useEffect(() => {
     loadHistory();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   return (
@@ -98,7 +128,22 @@ export default function App() {
         padding: "0 1rem",
       }}
     >
-      <h1>Flight Hunter</h1>
+      <h1>✈️ Flight Hunter</h1>
+      {useDemo && (
+        <span
+          style={{
+            display: "inline-block",
+            background: "#fff3cd",
+            color: "#856404",
+            padding: "0.25rem 0.75rem",
+            borderRadius: 4,
+            fontSize: "0.875rem",
+            marginBottom: "1rem",
+          }}
+        >
+          🔧 Modo Demo — datos de ejemplo
+        </span>
+      )}
 
       <div
         style={{

@@ -150,3 +150,13 @@ tr.anomaly {
   border-radius: 4px;
   margin-bottom: 1rem;
 }
+
+.demo-badge {
+  display: inline-block;
+  background: #fff3cd;
+  color: #856404;
+  padding: 0.25rem 0.75rem;
+  border-radius: 4px;
+  font-size: 0.875rem;
+  margin-top: 0.5rem;
+}

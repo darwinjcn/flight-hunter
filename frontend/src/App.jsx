@@ -3,6 +3,26 @@ import axios from 'axios'
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceLine } from 'recharts'
 import './App.css'
 
+// Datos demo para cuando la API no esté disponible
+const DEMO_DATA = {
+  route: "CCS->MAD",
+  period_days: 30,
+  status: "ok",
+  count: 39,
+  stats: { min: 460, max: 2487.55, avg: 1020.32, stddev: 464.02 },
+  prices: [
+    { departure_date: "2027-01-09", price_usd: 460, airline: "LASER", is_anomaly: false, anomaly_score: null, captured_at: "2027-01-02T16:55:46" },
+    { departure_date: "2027-01-09", price_usd: 676.4, airline: "Iberia", is_anomaly: false, anomaly_score: null, captured_at: "2027-01-02T16:55:46" },
+    { departure_date: "2027-01-09", price_usd: 1153.82, airline: "Air Europa", is_anomaly: false, anomaly_score: null, captured_at: "2027-01-02T16:55:46" },
+    { departure_date: "2027-01-09", price_usd: 1219, airline: "COPA", is_anomaly: false, anomaly_score: null, captured_at: "2027-01-02T16:55:46" },
+    { departure_date: "2027-01-15", price_usd: 1326.08, airline: "Copa", is_anomaly: false, anomaly_score: null, captured_at: "2026-12-27T15:40:58" },
+    { departure_date: "2027-01-15", price_usd: 1640.78, airline: "Avianca", is_anomaly: false, anomaly_score: null, captured_at: "2026-12-27T15:40:58" },
+    { departure_date: "2027-01-15", price_usd: 1854.57, airline: "Avianca", is_anomaly: false, anomaly_score: null, captured_at: "2026-12-27T15:40:58" },
+    { departure_date: "2027-01-15", price_usd: 1929.75, airline: "Avianca", is_anomaly: false, anomaly_score: null, captured_at: "2026-12-27T15:40:58" },
+    { departure_date: "2027-01-15", price_usd: 2487.55, airline: "Iberia", is_anomaly: false, anomaly_score: null, captured_at: "2026-12-27T15:40:58" },
+  ]
+}
+
 function App() {
   const [origin, setOrigin] = useState('CCS')
   const [destination, setDestination] = useState('MAD')
@@ -10,15 +30,22 @@ function App() {
   const [data, setData] = useState(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
+  const [useDemo, setUseDemo] = useState(false)
 
   const fetchData = async () => {
     setLoading(true)
     setError(null)
     try {
-      const res = await axios.get(`/history/${origin}/${destination}?days=${days}`)
+      const res = await axios.get(`/history/${origin}/${destination}?days=${days}`, {
+        timeout: 3000,
+      })
       setData(res.data)
+      setUseDemo(false)
     } catch (err) {
-      setError('Error fetching data')
+      // Fallback a datos demo si la API no está disponible
+      setData(DEMO_DATA)
+      setUseDemo(true)
+      setError('API no disponible — mostrando datos demo')
     } finally {
       setLoading(false)
     }
@@ -41,6 +68,7 @@ function App() {
       <header>
         <h1>✈️ Flight Price Hunter</h1>
         <p>Dashboard de precios históricos</p>
+        {useDemo && <span className="demo-badge">🔧 Modo Demo</span>}
       </header>
 
       <div className="controls">

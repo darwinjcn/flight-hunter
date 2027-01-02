@@ -1,0 +1,132 @@
+import { useState, useEffect } from 'react'
+import axios from 'axios'
+import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceLine } from 'recharts'
+import './App.css'
+
+function App() {
+  const [origin, setOrigin] = useState('CCS')
+  const [destination, setDestination] = useState('MAD')
+  const [days, setDays] = useState(30)
+  const [data, setData] = useState(null)
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState(null)
+
+  const fetchData = async () => {
+    setLoading(true)
+    setError(null)
+    try {
+      const res = await axios.get(`/history/${origin}/${destination}?days=${days}`)
+      setData(res.data)
+    } catch (err) {
+      setError('Error fetching data')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    fetchData()
+  }, [])
+
+  const chartData = data?.prices
+    .map(p => ({
+      date: new Date(p.captured_at).toLocaleDateString(),
+      price: p.price_usd,
+      anomaly: p.is_anomaly,
+    }))
+    .reverse()
+
+  return (
+    <div className="dashboard">
+      <header>
+        <h1>✈️ Flight Price Hunter</h1>
+        <p>Dashboard de precios históricos</p>
+      </header>
+
+      <div className="controls">
+        <div className="control-group">
+          <label>Origen</label>
+          <input value={origin} onChange={e => setOrigin(e.target.value)} />
+        </div>
+        <div className="control-group">
+          <label>Destino</label>
+          <input value={destination} onChange={e => setDestination(e.target.value)} />
+        </div>
+        <div className="control-group">
+          <label>Días</label>
+          <input type="number" value={days} onChange={e => setDays(e.target.value)} />
+        </div>
+        <button onClick={fetchData} disabled={loading}>
+          {loading ? 'Cargando...' : 'Buscar'}
+        </button>
+      </div>
+
+      {error && <div className="error">{error}</div>}
+
+      {data && (
+        <>
+          <div className="stats">
+            <div className="stat-card">
+              <h3>Mínimo</h3>
+              <p className="stat-value">${data.stats.min}</p>
+            </div>
+            <div className="stat-card">
+              <h3>Máximo</h3>
+              <p className="stat-value">${data.stats.max}</p>
+            </div>
+            <div className="stat-card">
+              <h3>Promedio</h3>
+              <p className="stat-value">${data.stats.avg}</p>
+            </div>
+            <div className="stat-card">
+              <h3>Desv. Est.</h3>
+              <p className="stat-value">${data.stats.stddev}</p>
+            </div>
+          </div>
+
+          <div className="chart-container">
+            <h2>Evolución de precios</h2>
+            <ResponsiveContainer width="100%" height={400}>
+              <LineChart data={chartData}>
+                <CartesianGrid strokeDasharray="3 3" />
+                <XAxis dataKey="date" />
+                <YAxis />
+                <Tooltip />
+                <ReferenceLine y={data.stats.avg} stroke="red" strokeDasharray="3 3" label="Promedio" />
+                <Line type="monotone" dataKey="price" stroke="#8884d8" strokeWidth={2} dot={{ r: 4 }} />
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
+
+          <div className="table-container">
+            <h2>Últimos precios capturados</h2>
+            <table>
+              <thead>
+                <tr>
+                  <th>Fecha vuelo</th>
+                  <th>Aerolínea</th>
+                  <th>Precio</th>
+                  <th>Anomalía</th>
+                  <th>Capturado</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.prices.slice(0, 20).map((p, i) => (
+                  <tr key={i} className={p.is_anomaly ? 'anomaly' : ''}>
+                    <td>{new Date(p.departure_date).toLocaleDateString()}</td>
+                    <td>{p.airline}</td>
+                    <td>${p.price_usd}</td>
+                    <td>{p.is_anomaly ? `⚠️ ${p.anomaly_score}` : '—'}</td>
+                    <td>{new Date(p.captured_at).toLocaleString()}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+    </div>
+  )
+}
+
+export default App

@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
+import "./App.css";
 
 const API_URL = import.meta.env.VITE_API_URL || "";
 
-// Datos demo para producción (cuando no hay backend accesible)
 const DEMO_PRICES = [
   { id: 1, departure_date: "2027-01-09", airline: "LASER", price_usd: 460, source: "demo" },
   { id: 2, departure_date: "2027-01-09", airline: "Iberia", price_usd: 676.4, source: "demo" },
@@ -14,6 +14,16 @@ const DEMO_PRICES = [
   { id: 8, departure_date: "2027-01-15", airline: "Avianca", price_usd: 1929.75, source: "demo" },
   { id: 9, departure_date: "2027-01-15", airline: "Iberia", price_usd: 2487.55, source: "demo" },
 ];
+
+// Colores por aerolínea
+const AIRLINE_COLORS = {
+  LASER: "#e53e3e",
+  Iberia: "#c53030",
+  "Air Europa": "#3182ce",
+  COPA: "#dd6b20",
+  Copa: "#dd6b20",
+  Avianca: "#805ad5",
+};
 
 function formatDate(d) {
   return d.toISOString().split("T")[0];
@@ -40,7 +50,6 @@ export default function App() {
 
   async function loadHistory() {
     setError("");
-    // Si no hay API_URL configurada (producción sin backend), usar demo
     if (!API_URL) {
       setData({ prices: DEMO_PRICES, flights: [], anomalies: [] });
       setUseDemo(true);
@@ -53,12 +62,7 @@ export default function App() {
       );
       if (!res.ok) throw new Error(`Error historial: ${res.status}`);
       const json = await res.json();
-
-      // Validar que sea JSON con prices array (no HTML del SPA redirect)
-      if (!json || !Array.isArray(json.prices)) {
-        throw new Error("Respuesta inválida");
-      }
-
+      if (!json || !Array.isArray(json.prices)) throw new Error("Respuesta inválida");
       setData({
         prices: json.prices,
         flights: Array.isArray(json.flights) ? json.flights : [],
@@ -66,7 +70,6 @@ export default function App() {
       });
       setUseDemo(false);
     } catch (err) {
-      // Fallback a demo si la API no responde
       setData({ prices: DEMO_PRICES, flights: [], anomalies: [] });
       setUseDemo(true);
       setError("API no disponible — mostrando datos demo");
@@ -75,25 +78,18 @@ export default function App() {
 
   async function searchFlights(useAgent = false) {
     if (!API_URL) {
-      setError("API no configurada. Busca vuelos en local.");
+      setError("API no configurada. Ejecuta el backend localmente para buscar vuelos.");
       return;
     }
     setLoading(true);
     setError("");
     try {
       const params = new URLSearchParams({
-        origin,
-        destination,
-        date,
-        adults: "1",
-        use_agent: String(useAgent),
+        origin, destination, date, adults: "1", use_agent: String(useAgent),
       });
-
       const res = await fetch(`${API_URL}/search?${params.toString()}`);
       if (!res.ok) throw new Error(`Error búsqueda: ${res.status}`);
-
       const json = await res.json();
-
       const list = Array.isArray(json)
         ? json
         : Array.isArray(json?.flights)
@@ -101,9 +97,7 @@ export default function App() {
         : Array.isArray(json?.results)
         ? json.results
         : [];
-
       setFlights(list);
-
       if (useAgent && json && typeof json === "object" && !Array.isArray(json)) {
         setAgentResult(json.agent_result ?? json.analysis ?? json);
       }
@@ -120,95 +114,91 @@ export default function App() {
   }, []);
 
   return (
-    <div
-      style={{
-        maxWidth: 1000,
-        margin: "2rem auto",
-        fontFamily: "sans-serif",
-        padding: "0 1rem",
-      }}
-    >
-      <h1>✈️ Flight Hunter</h1>
-      {useDemo && (
-        <span
-          style={{
-            display: "inline-block",
-            background: "#fff3cd",
-            color: "#856404",
-            padding: "0.25rem 0.75rem",
-            borderRadius: 4,
-            fontSize: "0.875rem",
-            marginBottom: "1rem",
-          }}
-        >
-          🔧 Modo Demo — datos de ejemplo
-        </span>
-      )}
+    <div className="app">
+      <header className="header">
+        <h1>✈️ Flight Hunter</h1>
+        <p>Dashboard de precios con detección de anomalías · CCS → MAD</p>
+        {useDemo && <span className="demo-badge">🔧 Modo Demo — datos de ejemplo</span>}
+      </header>
 
-      <div
-        style={{
-          display: "flex",
-          gap: "0.5rem",
-          flexWrap: "wrap",
-          marginBottom: "1rem",
-        }}
-      >
-        <input
-          value={origin}
-          onChange={(e) => setOrigin(e.target.value.toUpperCase())}
-          placeholder="Origen (IATA)"
-        />
-        <input
-          value={destination}
-          onChange={(e) => setDestination(e.target.value.toUpperCase())}
-          placeholder="Destino (IATA)"
-        />
-        <input
-          type="date"
-          value={date}
-          onChange={(e) => setDate(e.target.value)}
-        />
-        <button onClick={() => searchFlights(false)} disabled={loading}>
-          Buscar vuelos
+      <div className="controls">
+        <div className="control-group">
+          <label>Origen</label>
+          <input value={origin} onChange={(e) => setOrigin(e.target.value.toUpperCase())} maxLength={3} />
+        </div>
+        <div className="control-group">
+          <label>Destino</label>
+          <input value={destination} onChange={(e) => setDestination(e.target.value.toUpperCase())} maxLength={3} />
+        </div>
+        <div className="control-group">
+          <label>Fecha</label>
+          <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+        </div>
+        <button className="btn btn-primary" onClick={() => searchFlights(false)} disabled={loading}>
+          🔍 Buscar vuelos
         </button>
-        <button onClick={() => searchFlights(true)} disabled={loading}>
-          Buscar con agente
+        <button className="btn btn-secondary" onClick={() => searchFlights(true)} disabled={loading}>
+          🤖 Con agente IA
         </button>
-        <button onClick={loadHistory} disabled={loading}>
-          Ver historial
+        <button className="btn btn-secondary" onClick={loadHistory} disabled={loading}>
+          📊 Ver historial
         </button>
       </div>
 
-      {error && <p style={{ color: "crimson" }}>{error}</p>}
-      {loading && <p>Cargando...</p>}
+      {error && <div className="alert-error">⚠️ {error}</div>}
+      {loading && <div className="alert-loading">⏳ Cargando...</div>}
 
-      <section>
-        <h2>Historial de precios ({prices.length})</h2>
+      <section className="section">
+        <h2>
+          📈 Historial de precios <span className="count">{prices.length}</span>
+        </h2>
         {prices.length === 0 ? (
-          <p>Sin precios registrados todavía.</p>
+          <p className="empty">Sin precios registrados todavía.</p>
         ) : (
-          <ul>
+          <ul className="price-list">
             {prices.slice(0, 20).map((p, i) => (
-              <li key={p.id ?? `${p.departure_date ?? "x"}-${i}`}>
-                {p.departure_date ?? "sin fecha"} — {p.airline ?? "N/A"} —{" "}
-                <strong>${p.price_usd ?? p.price ?? "?"}</strong>{" "}
-                {p.source ? `(${p.source})` : ""}
+              <li key={p.id ?? `${p.departure_date}-${i}`} className="price-card">
+                <div className="airline">
+                  <span
+                    className="airline-dot"
+                    style={{ background: AIRLINE_COLORS[p.airline] || "#a0aec0" }}
+                  />
+                  {p.airline ?? "N/A"}
+                </div>
+                <div className="price">${p.price_usd ?? p.price ?? "?"}</div>
+                <div className="meta">
+                  <span>📅 {p.departure_date ?? "sin fecha"}</span>
+                  <span className="source">{p.source ?? "real"}</span>
+                </div>
               </li>
             ))}
           </ul>
         )}
       </section>
 
-      <section>
-        <h2>Vuelos encontrados ({flights.length})</h2>
+      <section className="section">
+        <h2>
+          ✈️ Vuelos encontrados <span className="count">{flights.length}</span>
+        </h2>
         {flights.length === 0 ? (
-          <p>Sin vuelos para mostrar.</p>
+          <p className="empty">Sin vuelos para mostrar. Usa "Buscar vuelos" para consultar.</p>
         ) : (
-          <ul>
+          <ul className="flight-list">
             {flights.map((f, i) => (
-              <li key={`${f.departure_date ?? "f"}-${f.airline ?? "a"}-${i}`}>
-                {f.airline ?? "Unknown"} — ${f.price_usd ?? "?"} —{" "}
-                {f.stops ?? 0} escala(s) — {f.departure_date ?? ""}
+              <li key={`${f.departure_date}-${f.airline}-${i}`} className="flight-card">
+                <div className="flight-info">
+                  <span
+                    className="airline-dot"
+                    style={{ background: AIRLINE_COLORS[f.airline] || "#a0aec0" }}
+                  />
+                  <div>
+                    <div className="flight-airline">{f.airline ?? "Unknown"}</div>
+                    <div className="flight-detail">
+                      {f.departure_date ?? ""} · {f.stops ?? 0} escala(s)
+                    </div>
+                  </div>
+                </div>
+                <div className="flight-price">${f.price_usd ?? "?"}</div>
               </li>
             ))}
           </ul>
@@ -216,11 +206,13 @@ export default function App() {
       </section>
 
       {anomalies.length > 0 && (
-        <section>
-          <h2>Anomalías ({anomalies.length})</h2>
-          <ul>
+        <section className="section">
+          <h2>
+            🚨 Anomalías <span className="count">{anomalies.length}</span>
+          </h2>
+          <ul className="flight-list">
             {anomalies.map((a, i) => (
-              <li key={i}>
+              <li key={i} className="flight-card">
                 {typeof a === "string" ? a : JSON.stringify(a)}
               </li>
             ))}
@@ -229,15 +221,20 @@ export default function App() {
       )}
 
       {agentResult && (
-        <section>
-          <h2>Resultado del agente</h2>
-          <pre style={{ whiteSpace: "pre-wrap" }}>
-            {typeof agentResult === "string"
-              ? agentResult
-              : JSON.stringify(agentResult, null, 2)}
+        <section className="section">
+          <h2>🤖 Resultado del agente</h2>
+          <pre className="agent-result">
+            {typeof agentResult === "string" ? agentResult : JSON.stringify(agentResult, null, 2)}
           </pre>
         </section>
       )}
+
+      <footer className="footer">
+        <p>
+          Por <a href="https://darwin-colmenares.netlify.app" target="_blank" rel="noreferrer">Darwin Colmenares</a> ·
+          FastAPI · Celery · React · PostgreSQL · Telegram
+        </p>
+      </footer>
     </div>
   );
 }

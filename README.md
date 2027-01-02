@@ -10,7 +10,7 @@
 
 AI agent that searches real flight prices using a **local open-source LLM**. The goal: detect abnormally cheap fares and send alerts.
 
-> **Status:** Week 1 of 4. Flight search, the agent and Redis caching are in place. Anomaly detection and Telegram alerts are currently placeholders.
+> **Status:** Week 2 of 4 complete. Celery workers, scheduled searches and Telegram alerts are in place. Alerts currently use a fixed threshold; price history and z-score detection come next.
 
 ## 🏗️ Architecture
 
@@ -34,6 +34,8 @@ flowchart TD
 - **Local LLM:** Qwen2.5 7B on CPU, no GPU required
 - **Real flight data:** Google Flights results via SerpApi
 - **Caching:** identical searches are cached in Redis for 15 minutes to save API quota
+- **Scheduled searches:** Celery Beat checks CCS → MAD for the date 7 days ahead
+- **Telegram alerts:** sent when the cheapest fare is 30% below the average of the current results
 - **Demo mode:** mock flight data, no API quota needed
 
 ## 🛠️ Tech Stack
@@ -97,6 +99,14 @@ celery -A app.tasks worker -P solo -l info
 celery -A app.tasks worker -P prefork -l info
 ```
 
+### ⏱️ Scheduled tasks
+
+Scheduled searches and alerts also need Celery Beat. Set `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` in `.env`, then run in a separate terminal:
+
+```bash
+celery -A app.tasks beat -l info
+```
+
 Interactive API docs: http://localhost:8000/docs
 
 ## 🔑 API
@@ -151,8 +161,8 @@ Returns the state and result of a queued task.
 
 1. Receives the search request as a natural-language task
 2. Writes and runs Python code that calls `search_flights()`
-3. Can call `analyze_prices()` to check for anomalies (placeholder)
-4. Can call `send_alert()` to notify (currently prints to the console)
+3. Can call `analyze_prices()` to check for anomalies in price history (not implemented yet)
+4. Can call `send_alert()` to notify via Telegram
 5. Returns a final answer, within a maximum of 5 steps
 
 Example run on CPU:
@@ -169,8 +179,8 @@ Step 3 (29s)   →  final_answer()             →  cheapest: COPA, USD 1219
 flight-hunter/
 ├── app/
 │   ├── agents/orchestrator.py   # Agent and tools
-│   ├── alerts/telegram.py       # Alerts (placeholder)
-│   ├── analyzers/anomaly.py     # Anomaly detection (placeholder)
+│   ├── alerts/telegram.py       # Telegram alerts
+│   ├── analyzers/anomaly.py     # History-based detection (pending)
 │   ├── database/                # Models, session, table creation
 │   ├── scrapers/
 │   │   └── serpapi.py           # SerpApi client + FlightCache (sync and async)
@@ -186,13 +196,13 @@ flight-hunter/
 ## 📈 Roadmap
 
 - [x] **Week 1:** FastAPI, Ollama agent, SerpApi, PostgreSQL setup, Redis cache
-- [ ] **Week 2:** Celery workers, scheduled searches, price history
-- [ ] **Week 3:** Telegram alerts, anomaly detection, price calendar
-- [ ] **Week 4:** Web dashboard, multi-user support, deployment
+- [x] **Week 2:** Celery workers, Redis cache, scheduled searches, Telegram alerts
+- [ ] **Week 3:** Price history in PostgreSQL, anomaly detection with z-score
+- [ ] **Week 4:** Web dashboard, price calendar, multi-user support
 
 ## ⚠️ Notes
 
-- **API quota:** SerpApi's free tier allows 250 searches per month.
+- **API quota:** SerpApi's free tier allows 250 searches per month. With Beat running at the current intervals, this can run out in about 3 days.
 - **Demo mode:** set `DEMO_MODE=true` in `.env`. Redis must still be running.
 - **Hardware:** tested on an i7-8700 with 16 GB RAM. The first agent run takes a few minutes.
 

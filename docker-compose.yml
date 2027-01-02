@@ -51,8 +51,7 @@ services:
       - REDIS_URL=redis://redis:6379/0
       - OLLAMA_BASE_URL=http://ollama:11434/v1
 
-  
-    celery-beat:
+  celery-beat:
     image: python:3.13-slim
     container_name: fh-celery-beat
     command: >

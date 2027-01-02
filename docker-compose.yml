@@ -51,6 +51,26 @@ services:
       - REDIS_URL=redis://redis:6379/0
       - OLLAMA_BASE_URL=http://ollama:11434/v1
 
+  
+    celery-beat:
+    image: python:3.13-slim
+    container_name: fh-celery-beat
+    command: >
+      bash -c "pip install -r /app/requirements.txt &&
+               celery -A app.tasks beat -l info"
+    volumes:
+      - .:/app
+    working_dir: /app
+    depends_on:
+      - redis
+      - postgres
+    env_file:
+      - .env
+    environment:
+      - DATABASE_URL=postgresql+asyncpg://flight:hunter2026@postgres:5432/flighthunter
+      - REDIS_URL=redis://redis:6379/0
+      - OLLAMA_BASE_URL=http://ollama:11434/v1
+
 volumes:
   pgdata:
   ollama_data:
